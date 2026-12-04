@@ -281,9 +281,8 @@ export const dispatchEdges = (edges: GQLEdgeInterface[], pageNumber: string, gql
 	const promises: Promise<IngestResult>[] = []
 	const small = edges.filter(edge => edge.node.data.size !== null && +edge.node.data.size < LARGE_DATA_SIZE)
 	const large = edges.filter(edge => !small.includes(edge))
-	const source = retry ? 'gateway' : 'nodes' //gateway is the fallback
-	if (small.length > 0) batchAndDispatchEdges(small, pageNumber, source, gqlProvider, indexName, promises, retry ? LONG_DOWNLOAD_TIMEOUT : SHORT_DOWNLOAD_TIMEOUT)
-	if (large.length > 0) batchAndDispatchEdges(large, pageNumber, source, gqlProvider, indexName, promises, LONG_DOWNLOAD_TIMEOUT)
+	if (small.length > 0) batchAndDispatchEdges(small, pageNumber, 'nodes', gqlProvider, indexName, promises, retry ? LONG_DOWNLOAD_TIMEOUT : SHORT_DOWNLOAD_TIMEOUT)
+	if (large.length > 0) batchAndDispatchEdges(large, pageNumber, 'nodes', gqlProvider, indexName, promises, LONG_DOWNLOAD_TIMEOUT)
 	return Promise.allSettled(promises)
 }
 
