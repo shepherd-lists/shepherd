@@ -176,7 +176,11 @@ export const processRecord = async (
 			if (Number(record.content_size) < 0 && res.contentLength) record = { ...record, content_size: res.contentLength.toString() }
 		} else {
 			console.debug(`${record.txid} calling chunkTxDataStream`)
-			const res = await (sourceStream as typeof chunkTxDataStream)(record.txid, record.parent || null, record.parents, abortSignal)
+			const res = await (sourceStream as typeof chunkTxDataStream)(record.txid, record.parent || null, record.parents, abortSignal).catch(e => {
+				if (abortSignal.aborted || sourceStream !== chunkTxDataStream) throw e
+				console.warn(record.txid, 'nodes failed, falling back to gateway:', String(e))
+				return gatewayStream(record.txid, abortSignal)
+			})
 			if ('byteRange' in res) {
 				inputStream = res.stream
 				//stamp the byte-range discovered during download. it rides the queue pipeline in the
