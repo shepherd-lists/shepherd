@@ -49,7 +49,7 @@ export const ingressHandler = async (inputs: Inputs) => {
 		const errored: { queued: boolean; record: TxRecord; errorId?: string }[] = []
 
 		//discard already-stored/flagged metas and split off negligible records *before* building
-		const { negligible, toBuild } = await filterMetas(metas, indexName, gqlProvider)
+		const { negligible, toBuild, stored } = await filterMetas(metas, indexName, gqlProvider)
 		updated.push(...negligible)
 
 		//only build the records we'll actually download
@@ -96,6 +96,7 @@ export const ingressHandler = async (inputs: Inputs) => {
 			numQueued,
 			numUpdated: updated.length,
 			errored,
+			done: [...stored, ...queued.filter(e => e.queued).map(e => e.record.txid), ...updated.map(r => r.txid)],
 		}
 	} catch (err: unknown) {
 		const e = err as Error
@@ -126,8 +127,8 @@ export const buildRecords = (metas: GQLEdgeInterface[]) => metas.map(item => met
  * - big survivors are returned as metas to build + download
  * Keys only on txid/height/size, all present in the raw meta.
  */
-const filterMetas = async (metas: GQLEdgeInterface[], indexName: string, gqlProvider: string): Promise<{ negligible: TxRecord[]; toBuild: GQLEdgeInterface[] }> => {
-	if (metas.length === 0) return { negligible: [], toBuild: [] }
+const filterMetas = async (metas: GQLEdgeInterface[], indexName: string, gqlProvider: string): Promise<{ negligible: TxRecord[]; toBuild: GQLEdgeInterface[]; stored: string[] }> => {
+	if (metas.length === 0) return { negligible: [], toBuild: [], stored: [] }
 
 	try {
 		const existing = (await pool.query(`SELECT txid, height, flagged FROM txs WHERE txid IN (${metas.map(m => `'${m.node.id}'`).join(',')})`)).rows as Pick<TxRecord, 'txid' | 'height' | 'flagged'>[]
@@ -135,6 +136,7 @@ const filterMetas = async (metas: GQLEdgeInterface[], indexName: string, gqlProv
 
 		const negligible: TxRecord[] = []
 		const toBuild: GQLEdgeInterface[] = []
+		const stored: string[] = []
 
 		// no await from here: check and claim must not interleave with another ingest
 		const now = Date.now()
@@ -146,7 +148,10 @@ const filterMetas = async (metas: GQLEdgeInterface[], indexName: string, gqlProv
 		for (const m of metas) {
 			const exist = existingById.get(m.node.id)
 			// keep only genuinely new, or existing with newer height and not already flagged. null height (feed) is never re-ingested
-			if (exist && !(exist.flagged !== true && exist.height !== null && m.node.block?.height > exist.height)) continue
+			if (exist && !(exist.flagged !== true && exist.height !== null && m.node.block?.height > exist.height)) {
+				stored.push(m.node.id)
+				continue
+			}
 			if (claims.has(m.node.id)) continue
 
 			const size = m.node.data.size as number | null //null size is unknown
@@ -165,7 +170,7 @@ const filterMetas = async (metas: GQLEdgeInterface[], indexName: string, gqlProv
 			}
 		}
 
-		return { negligible, toBuild }
+		return { negligible, toBuild, stored }
 
 	} catch (err: unknown) {
 		const e = err as Error & { code?: string, detail: string }
