@@ -129,6 +129,7 @@ const rawHead = async (base: string, id: string, pauseOn429: boolean) => {
 	const headerLength = res.headers.get('header-length')
 	const contentLength = res.headers.get('data-length') ?? res.headers.get('content-length')
 	if (!offset || !headerLength || !contentLength) throw new Error(`missing offset/header-length/data-length headers for ${url}`)
+	if (!/^\d+$/.test(offset)) return null //e.g. `ao:<id>`: not on the weave yet
 
 	return {
 		offset: BigInt(offset),
