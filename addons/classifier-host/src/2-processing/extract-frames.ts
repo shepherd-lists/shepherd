@@ -120,6 +120,8 @@ export const extractGifFrames = async (
   'error',
   '-i',
   gifPath,
+  '-fps_mode',
+  'vfr',
   path.join(outputDir, 'frame-%06d.png'),
 ], outputDir)
 
