@@ -1,6 +1,7 @@
 import express from 'express'
 import { GQLEdgeInterface } from 'ar-gql/dist/faces'
 import { slackLog } from '../../../../libs/utils/slackLog'
+import pool from '../../../../libs/utils/pgClient'
 import { verifyReport } from './verify'
 import { canonicalOwner, limit } from '../index-shared/query-processor'
 import { addPending, ingestPending, MAX_PENDING_ITEMS, pendingCount } from './pending'
@@ -62,13 +63,16 @@ export const feedServer = () => {
 			return res.sendStatus(400)
 		}
 
-		if (limit.pendingCount > MAX_PENDING_BATCHES) {
-			console.warn(prefix, '503', `${limit.pendingCount} batches pending, refusing ${items.length} items from ${name}`)
-			return res.sendStatus(503)
-		}
-
-		const edges = toEdges(items)
+		let edges = toEdges(items)
 		try {
+			const stored = new Set((await pool.query(`SELECT txid FROM txs WHERE txid = ANY($1)`, [edges.map(e => e.node.id)])).rows.map(r => r.txid))
+			edges = edges.filter(e => !stored.has(e.node.id))
+			if (edges.length === 0) return res.sendStatus(202)
+
+			if (limit.pendingCount > MAX_PENDING_BATCHES) {
+				console.warn(prefix, '503', `${limit.pendingCount} batches pending, refusing ${items.length} items from ${name}`)
+				return res.sendStatus(503)
+			}
 			const pending = await pendingCount()
 			if (pending > MAX_PENDING_ITEMS) {
 				console.warn(prefix, '503', `${pending} items pending, refusing ${items.length} items from ${name}`)
