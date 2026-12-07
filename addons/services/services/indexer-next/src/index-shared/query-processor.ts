@@ -28,6 +28,7 @@ interface IngestResult {
 	numQueued: number;
 	numUpdated: number;
 	errored: { queued: boolean; record: TxRecord; errorId?: string }[];
+	done: string[]; //txids queued in S3 or stored in txs
 }
 
 /* function to split ingress results into timeout-pending vs hard-errored records */
@@ -276,13 +277,13 @@ export const gqlPages = async ({
 }
 
 /** dispatch edges from outside gqlPages (e.g. the feed) through the same limit and download timeouts */
-export const dispatchEdges = (edges: GQLEdgeInterface[], pageNumber: string, gqlProvider: string, indexName: string) => {
+export const dispatchEdges = (edges: GQLEdgeInterface[], pageNumber: string, gqlProvider: string, indexName: string, retry = false) => {
 	const promises: Promise<IngestResult>[] = []
 	const small = edges.filter(edge => edge.node.data.size !== null && +edge.node.data.size < LARGE_DATA_SIZE)
 	const large = edges.filter(edge => !small.includes(edge))
-	if (small.length > 0) batchAndDispatchEdges(small, pageNumber, 'gateway', gqlProvider, indexName, promises, SHORT_DOWNLOAD_TIMEOUT)
-	if (large.length > 0) batchAndDispatchEdges(large, pageNumber, 'gateway', gqlProvider, indexName, promises, LONG_DOWNLOAD_TIMEOUT)
-	return Promise.all(promises)
+	if (small.length > 0) batchAndDispatchEdges(small, pageNumber, 'nodes', gqlProvider, indexName, promises, retry ? LONG_DOWNLOAD_TIMEOUT : SHORT_DOWNLOAD_TIMEOUT)
+	if (large.length > 0) batchAndDispatchEdges(large, pageNumber, 'nodes', gqlProvider, indexName, promises, LONG_DOWNLOAD_TIMEOUT)
+	return Promise.allSettled(promises)
 }
 
 const batchAndDispatchEdges = (

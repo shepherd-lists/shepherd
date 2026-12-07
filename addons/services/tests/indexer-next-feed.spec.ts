@@ -10,6 +10,8 @@ import { destroyGatewayAgent } from '../libs/chunkStreams/gatewayStream'
 import { destroyMimeWorkers } from '../services/indexer-next/src/index-shared/ingress/downloadWithChecks'
 import { ingressHandler } from '../services/indexer-next/src/index-shared/ingress/index'
 import { didArKeyid, verifyReport } from '../services/indexer-next/src/feed/verify'
+import { addPending, ingestPending } from '../services/indexer-next/src/feed/pending'
+import { redis } from '../libs/utils/redis-state'
 
 type GQLEdgeInterface = Parameters<typeof ingressHandler>[0]['metas'][number]
 
@@ -46,6 +48,8 @@ const meta = (id: string, size: string, height: number | null) => ({
 }) as unknown as GQLEdgeInterface
 const ingest = (metas: GQLEdgeInterface[], downloadTimeout = 90_000) => ingressHandler({ metas, pageNumber: 'test', gqlProvider: 'test', indexName: 'test', streamSourceName: 'gateway', downloadTimeout })
 const newId = () => randomBytes(32).toString('base64url')
+const isPending = async (id: string) => (await redis.hexists('feed:items', id)) === 1
+const clearPending = (ids: string[]) => redis.multi().hdel('feed:items', ...ids).hdel('feed:attempts', ...ids).zrem('feed:due', ...ids).exec()
 const sum = (results: Awaited<ReturnType<typeof ingest>>[], f: (r: Awaited<ReturnType<typeof ingest>>) => number) => results.reduce((acc, r) => acc + f(r), 0)
 
 
@@ -99,6 +103,7 @@ describe('feed server', () => {
 	after(async () => {
 		server.close()
 		await pool.query(`DELETE FROM txs WHERE txid = $1`, [capturedItemId])
+		await clearPending([capturedItemId])
 	})
 
 	const post = (headers: Record<string, string>, body: string | Buffer) => fetch(url, { method: 'POST', headers, body: new Uint8Array(Buffer.from(body)) })
@@ -136,6 +141,13 @@ describe('feed server', () => {
 		assert.equal(row.height, null)
 		assert.equal(row.owner, capturedItemOwner)
 		assert.equal(row.data_reason, 'negligible-data')
+
+		let pending = true
+		for (let i = 0; i < 50 && pending; i++) {
+			await new Promise(resolve => setTimeout(resolve, 100))
+			pending = await isPending(capturedItemId)
+		}
+		assert.equal(pending, false, 'should have dropped the stored item from pending')
 	})
 })
 
@@ -145,6 +157,8 @@ describe('ingress duplicates', () => {
 	const ids: string[] = []
 	after(async () => {
 		await pool.query(`DELETE FROM txs WHERE txid = ANY($1)`, [ids])
+		await clearPending([...ids, 'SUIycDyPfSqkkYunexGcGXjjhujc4rM5KHUz9NP-JBI'])
+		redis.disconnect()
 		await pool.end()
 		destroyGatewayAgent()
 		clearTimerHttpApiNodes()
@@ -171,6 +185,28 @@ describe('ingress duplicates', () => {
 		const results = await Promise.all([ingest([meta(id, '19371', null)]), ingest([meta(id, '19371', null)])])
 		assert.equal(sum(results, r => r.numQueued), 1)
 		assert.equal(sum(results, r => r.numUpdated + r.errored.length), 0)
+	})
+
+	it('should keep a feed item with a backoff while another ingest has it claimed', async () => {
+		const edge = meta('SUIycDyPfSqkkYunexGcGXjjhujc4rM5KHUz9NP-JBI', '19371', null) //queued and claimed by the test above
+		await pool.query(`DELETE FROM txs WHERE txid = $1`, [edge.node.id]) //in case a local classifier already stored it
+		await clearPending([edge.node.id])
+		await addPending([edge], 'test')
+		await ingestPending([edge], 'test', 'test')
+		assert.equal(await isPending(edge.node.id), true)
+		assert.equal(await redis.hget('feed:attempts', edge.node.id), '1')
+		assert.ok(Number(await redis.zscore('feed:due', edge.node.id)) > Date.now())
+	})
+
+	it('should drop a feed item once it is stored', async () => {
+		const edge = meta(newId(), '100', null)
+		ids.push(edge.node.id)
+		await addPending([edge], 'test')
+		assert.equal(await isPending(edge.node.id), true)
+		await ingestPending([edge], 'test', 'test')
+		assert.equal(await isPending(edge.node.id), false)
+		assert.equal(await redis.zscore('feed:due', edge.node.id), null)
+		assert.equal((await pool.query(`SELECT data_reason FROM txs WHERE txid = $1`, [edge.node.id])).rows[0]?.data_reason, 'negligible-data')
 	})
 
 	it('should release the claim of a timed-out record', async () => {

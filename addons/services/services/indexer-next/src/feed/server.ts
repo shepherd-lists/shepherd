@@ -2,12 +2,13 @@ import express from 'express'
 import { GQLEdgeInterface } from 'ar-gql/dist/faces'
 import { slackLog } from '../../../../libs/utils/slackLog'
 import { verifyReport } from './verify'
-import { canonicalOwner, dispatchEdges, limit } from '../index-shared/query-processor'
+import { canonicalOwner, limit } from '../index-shared/query-processor'
+import { addPending, ingestPending, MAX_PENDING_ITEMS, pendingCount } from './pending'
 
 
 const prefix = 'feed'
 const port = 85
-const MAX_PENDING_BATCHES = 50 //shared with gqlPages. past this the node drops the page and the gql indexer covers it
+const MAX_PENDING_BATCHES = 50 //past this the feed 503s and the node keeps its page and retries
 
 /** node address => name */
 const feedNodes: Record<string, string> = JSON.parse(process.env.HB_FEED_NODES || '{}')
@@ -28,23 +29,17 @@ const isItem = (i: any): i is FeedItem =>
 	&& typeof i.owner?.key === 'string'
 
 let pageCount = 0
+let capAlertedAt = 0
 
-const ingest = async (items: FeedItem[], name: string) => {
-	const edges = [...new Map(items.map(i => [i.id, i])).values()].map(i => ({
-		cursor: '',
-		node: { ...i, owner: { address: canonicalOwner(i.owner.key), key: i.owner.key }, block: null, parent: null },
-	}) as unknown as GQLEdgeInterface)
-
-	const results = await dispatchEdges(edges, `${name}-${pageCount++}`, `feed-${name}`, prefix)
-
-	const sum = (f: (r: typeof results[number]) => number) => results.reduce((acc, r) => acc + f(r), 0)
-	console.info(prefix, `${name}: ${edges.length} items, ${sum(r => r.numQueued)} queued, ${sum(r => r.numUpdated)} inserts, ${sum(r => r.errored.length)} errored`)
-}
+const toEdges = (items: FeedItem[]) => [...new Map(items.map(i => [i.id, i])).values()].map(i => ({
+	cursor: '',
+	node: { ...i, owner: { address: canonicalOwner(i.owner.key), key: i.owner.key }, block: null, parent: null },
+}) as unknown as GQLEdgeInterface)
 
 export const feedServer = () => {
 	const app = express()
 
-	app.post('/feed', express.raw({ type: () => true, limit: '1mb' }), (req, res) => {
+	app.post('/feed', express.raw({ type: () => true, limit: '1mb' }), async (req, res) => {
 		let signer: string
 		try {
 			signer = verifyReport(req.headers, req.body)
@@ -68,12 +63,29 @@ export const feedServer = () => {
 		}
 
 		if (limit.pendingCount > MAX_PENDING_BATCHES) {
-			console.warn(prefix, '503', `${limit.pendingCount} batches pending, dropping ${items.length} items from ${name}`)
+			console.warn(prefix, '503', `${limit.pendingCount} batches pending, refusing ${items.length} items from ${name}`)
 			return res.sendStatus(503)
 		}
 
+		const edges = toEdges(items)
+		try {
+			const pending = await pendingCount()
+			if (pending > MAX_PENDING_ITEMS) {
+				console.warn(prefix, '503', `${pending} items pending, refusing ${items.length} items from ${name}`)
+				if (Date.now() - capAlertedAt > 60 * 60_000) {
+					capAlertedAt = Date.now()
+					slackLog(prefix, `${pending} items pending retry, feed is refusing reports until they drain`)
+				}
+				return res.sendStatus(503)
+			}
+			await addPending(edges, name)
+		} catch (e) {
+			console.error(prefix, '500', `could not store ${edges.length} items from ${name}`, String(e))
+			return res.sendStatus(500)
+		}
+
 		res.sendStatus(202)
-		ingest(items, name).catch(e => slackLog(prefix, name, 'ingest failed', String(e)))
+		ingestPending(edges, `${name}-${pageCount++}`, name).catch(e => slackLog(prefix, name, 'ingest failed', String(e)))
 	})
 
 	return app.listen(port, () => console.info(prefix, `listening on ${port}. nodes: ${Object.values(feedNodes).join(', ') || 'none'}`))

@@ -7,6 +7,7 @@ import { ownerIngestLoop } from './owner-blocking/owner-ingest'
 import { tipLoop } from './index-by-height'
 import { ownerChecks } from './owner-blocking'
 import { feedServer } from './feed/server'
+import { pendingLoop } from './feed/pending'
 
 
 /** catch all unhandled server errors */
@@ -65,6 +66,7 @@ while (true) {
 		ownerChecks()
 		// tipLoop({})
 		feedServer()
+		pendingLoop()
 
 		break;
 	} catch (err: unknown) {

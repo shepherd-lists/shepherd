@@ -1,4 +1,4 @@
-import { CHUNK_ALIGN_GENESIS, CHUNK_SIZE, HOST_URL } from './constants-byteRange'
+import { CHUNK_ALIGN_GENESIS, CHUNK_SIZE, HB_URL, HOST_URL } from './constants-byteRange'
 import moize from 'moize'
 import { waitForHost, pauseHost } from '../../utils/rate-limit'
 import { httpApiNodes } from '../../utils/update-range-nodes'
@@ -108,9 +108,9 @@ const byteRange104 = async (offset: bigint, size: bigint, headerLength: bigint):
 }
 
 /** HyperBEAM gives the weave offset & sizes of L1s and ans104 dataItems (any nesting). null if not found */
-const hbRawHead = moize(async (id: string) => {
+const rawHead = async (base: string, id: string, pauseOn429: boolean) => {
 	// method=HEAD: the CDN forwards HEAD upstream as a full GET (reads the whole item); this keeps HB on its head path
-	const url = `${HOST_URL}/~arweave@2.9/raw=${id}?method=HEAD`
+	const url = `${base}/~arweave@2.9/raw=${id}?method=HEAD`
 	console.info(hbRawHead.name, `unmemoized fetch('${url}')`)
 	// identity: a gzip-encoded response drops content-length. 429s pause every request to the host, then retry indefinitely
 	let res: Response
@@ -118,7 +118,7 @@ const hbRawHead = moize(async (id: string) => {
 	while (true) {
 		await waitForHost(url)
 		res = await fetch(url, { method: 'HEAD', headers: { 'accept-encoding': 'identity' }, signal: AbortSignal.timeout(10_000) })
-		if (res.status !== 429) break
+		if (res.status !== 429 || !pauseOn429) break
 		const wait = pauseHost(url, res.headers.get('retry-after'), attempt++)
 		console.warn(hbRawHead.name, `429 for ${id}. pausing all requests to ${new URL(url).host} for ${wait}s`)
 	}
@@ -129,12 +129,22 @@ const hbRawHead = moize(async (id: string) => {
 	const headerLength = res.headers.get('header-length')
 	const contentLength = res.headers.get('data-length') ?? res.headers.get('content-length')
 	if (!offset || !headerLength || !contentLength) throw new Error(`missing offset/header-length/data-length headers for ${url}`)
+	if (!/^\d+$/.test(offset)) return null //e.g. `ao:<id>`: not on the weave yet
 
 	return {
 		offset: BigInt(offset),
 		size: BigInt(headerLength) + BigInt(contentLength),
 		headerLength: BigInt(headerLength),
 	}
+}
+
+/** the local HyperBEAM node first, if set. a miss, error or 429 there (unknown ids are 500s) falls back to HOST_URL */
+const hbRawHead = moize(async (id: string) => {
+	if (HB_URL) {
+		const local = await rawHead(HB_URL, id, false).catch(() => null)
+		if (local) return local
+	}
+	return rawHead(HOST_URL, id, true)
 }, { maxSize: 1000, isPromise: true })
 
 /* yield node urls for the /offset lookup: fast ingress_nodes first (already
