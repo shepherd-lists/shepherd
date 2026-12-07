@@ -194,7 +194,7 @@ export class InfraComponent extends pulumi.ComponentResource {
       image: 'redis:7-alpine',
       networksAdvanced: [{ name: network.name }],
       volumes: [{ volumeName: redisVolume.name, containerPath: '/data' }],
-      command: ['redis-server', '--appendonly', 'yes'],
+      command: ['redis-server', '--appendonly', 'yes', '--appendfsync', 'always'],
       ports: [{ internal: 6379, external: 6379, ip: '127.0.0.1' }],
       logDriver: lokiLogDriver,
       logOpts: lokiLogOpts,
