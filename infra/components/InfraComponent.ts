@@ -189,7 +189,7 @@ export class InfraComponent extends pulumi.ComponentResource {
     /** redis */
 
     const redisVolume = new docker.Volume('redis-data', { name: n('redis-data') }, volOpts)
-    new docker.Container('redis', {
+    const redisContainer = new docker.Container('redis', {
       name: n('redis'),
       image: 'redis:7-alpine',
       networksAdvanced: [{ name: network.name }],
@@ -200,6 +200,15 @@ export class InfraComponent extends pulumi.ComponentResource {
       logOpts: lokiLogOpts,
       restart: 'unless-stopped',
     }, childOpts)
+
+    new docker.Container('redisinsight', {
+      name: n('redisinsight'),
+      image: 'redis/redisinsight:3.10.2', //latest @2026-12-10
+      networksAdvanced: [{ name: network.name }],
+      envs: [`RI_REDIS_HOST=${n('redis')}`, 'RI_REDIS_PORT=6379'],
+      ports: [{ internal: 5540, external: 5540, ip: '127.0.0.1' }],
+      restart: 'unless-stopped',
+    }, { ...childOpts, dependsOn: [redisContainer] })
 
     /** nginx */
 
