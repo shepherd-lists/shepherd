@@ -110,6 +110,17 @@ describe('downloadWithChecks', () => {
 		assert(resChunk.record.data_reason === '404', 'should have set data_reason to 404')
 	})
 
+	it('should retry, not 404, an error that merely contains "404"', async () => {
+		const res = await processRecord(
+			{ txid: 'error', content_type: 'unknown', } as TxRecord,
+			(new AbortController().signal),
+			async () => { throw new Error('ANS-104 header: invalid target presence byte 2 at offset 1404, sigType 1') },
+		)
+
+		assert.equal(res.record.data_reason, undefined)
+		assert(res.errorId?.includes('offset 1404'), `errorId: "${res.errorId}" didnt match`)
+	})
+
 	it('should process nodata and partial errors as expected', async () => {
 		const abortSignal = new AbortController().signal
 		const mockId = 'mockId-'.padEnd(43, '0')
