@@ -49,7 +49,7 @@ const meta = (id: string, size: string, height: number | null) => ({
 const ingest = (metas: GQLEdgeInterface[], downloadTimeout = 90_000) => ingressHandler({ metas, pageNumber: 'test', gqlProvider: 'test', indexName: 'test', streamSourceName: 'gateway', downloadTimeout })
 const newId = () => randomBytes(32).toString('base64url')
 const isPending = async (id: string) => (await redis.hexists('feed:items', id)) === 1
-const clearPending = (ids: string[]) => redis.multi().hdel('feed:items', ...ids).hdel('feed:attempts', ...ids).zrem('feed:due', ...ids).exec()
+const clearPending = (ids: string[]) => redis.multi().hdel('feed:items', ...ids).hdel('feed:attempts', ...ids).hdel('feed:errors', ...ids).zrem('feed:due', ...ids).exec()
 const sum = (results: Awaited<ReturnType<typeof ingest>>[], f: (r: Awaited<ReturnType<typeof ingest>>) => number) => results.reduce((acc, r) => acc + f(r), 0)
 
 
@@ -195,6 +195,7 @@ describe('ingress duplicates', () => {
 		await ingestPending([edge], 'test', 'test')
 		assert.equal(await isPending(edge.node.id), true)
 		assert.equal(await redis.hget('feed:attempts', edge.node.id), '1')
+		assert.equal(await redis.hget('feed:errors', edge.node.id), 'not done')
 		assert.ok(Number(await redis.zscore('feed:due', edge.node.id)) > Date.now())
 	})
 

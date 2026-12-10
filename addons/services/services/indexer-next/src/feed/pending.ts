@@ -7,6 +7,7 @@ import { dispatchEdges, limit } from '../index-shared/query-processor'
 const ITEMS = 'feed:items' //txid => { edge, name }
 const ATTEMPTS = 'feed:attempts' //txid => failed attempts
 const DUE = 'feed:due' //txid => next attempt, ms
+const ERRORS = 'feed:errors' //txid => last error
 export const MAX_PENDING_ITEMS = 20_000
 const LEASE_MS = 30 * 60_000 //in-flight items become due after this, i.e. after a restart
 const MAX_BACKOFF_MS = 60 * 60_000
@@ -53,8 +54,8 @@ export const ingestPending = async (edges: GQLEdgeInterface[], label: string, na
 		const attempts = failed.length ? (await redis.hmget(ATTEMPTS, ...failed)).map(a => Number(a) + 1) : []
 
 		const multi = redis.multi()
-		for (const id of done) multi.hdel(ITEMS, id).hdel(ATTEMPTS, id).zrem(DUE, id)
-		failed.forEach((id, i) => multi.hset(ATTEMPTS, id, attempts[i]).zadd(DUE, Date.now() + Math.min(60_000 * 2 ** (attempts[i] - 1), MAX_BACKOFF_MS), id))
+		for (const id of done) multi.hdel(ITEMS, id).hdel(ATTEMPTS, id).hdel(ERRORS, id).zrem(DUE, id)
+		failed.forEach((id, i) => multi.hset(ATTEMPTS, id, attempts[i]).hset(ERRORS, id, errors.get(id) ?? 'not done').zadd(DUE, Date.now() + Math.min(60_000 * 2 ** (attempts[i] - 1), MAX_BACKOFF_MS), id))
 		await exec(multi)
 
 		const sum = (f: (r: typeof results[number]) => number) => results.reduce((acc, r) => acc + f(r), 0)
@@ -77,7 +78,7 @@ export const pendingLoop = async () => {
 			if (ids.length === 0) continue
 			const values = await redis.hmget(ITEMS, ...ids)
 			const orphans = ids.filter((_, i) => values[i] === null)
-			if (orphans.length) await exec(redis.multi().zrem(DUE, ...orphans).hdel(ATTEMPTS, ...orphans))
+			if (orphans.length) await exec(redis.multi().zrem(DUE, ...orphans).hdel(ATTEMPTS, ...orphans).hdel(ERRORS, ...orphans))
 
 			const byName = new Map<string, GQLEdgeInterface[]>()
 			for (const v of values) {
