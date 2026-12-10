@@ -1,5 +1,5 @@
 const hookUrl = process.env.SLACK_WEBHOOK as string
-console.log('SLACK_WEBHOOK', hookUrl)
+console.log('SLACK_WEBHOOK', hookUrl ? 'set' : 'not set')
 
 export const slackLog = async (...args: any) => {
 

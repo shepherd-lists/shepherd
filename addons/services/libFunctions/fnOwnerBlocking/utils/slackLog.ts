@@ -1,5 +1,5 @@
 const hookUrl = process.env.SLACK_WEBHOOK as string
-console.log('SLACK_WEBHOOK', hookUrl)
+console.log('SLACK_WEBHOOK', hookUrl ? 'set' : 'not set')
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const slackLog = async (...args: any) => {

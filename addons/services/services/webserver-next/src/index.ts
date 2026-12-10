@@ -1,4 +1,4 @@
-console.log(`process.env.SLACK_WEBHOOK ${process.env.SLACK_WEBHOOK}`)
+console.log('SLACK_WEBHOOK', process.env.SLACK_WEBHOOK ? 'set' : 'not set')
 
 import express, { ErrorRequestHandler } from 'express'
 import { slackLog } from '../../../libs/utils/slackLog'
