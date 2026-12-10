@@ -84,18 +84,10 @@ export const addonHandler = async (
 
 		const existingRecord = existingRecords.find(r => r.txid === record.txid)
 
-		/** check in case we try invalid flagged state transition */
-		if (existingRecord?.flagged === true && (record.flagged === false || record.flagged === undefined)) {
-			const msg = `Cannot update a flagged record to unflagged: '${record.txid} ${existingRecord.flagged}' => '${record.flagged}'`
-			slackLog(addonHandler.name, msg, JSON.stringify(record))
-			invalidRecords.push({ record, msg })
-			return undefined; //skip this record, continue with others
-		}
-
 		/** new record. most likely and basic event */
 		if (!existingRecord) {
-			const { txid, height, parent, parents } = record
-			if (height) {	//unmined records can sometimes find their way in here.
+			if (record.flagged === true) {
+				const { txid, parent, parents } = record
 				const { start, end } = await getByteRange(txid, parent, parents)
 				record.byte_start = start.toString()
 				record.byte_end = end.toString()
@@ -104,22 +96,35 @@ export const addonHandler = async (
 			return record; //updated
 		}
 
+		/** flagged=true is final, except a missing byte-range. flagged=false can only be overwritten by flagged=true */
+		if (existingRecord.flagged === true) {
+			if (record.flagged !== true)
+				slackLog(addonHandler.name,
+					`Cannot update a flagged record to unflagged: ${record.txid}`,
+					JSON.stringify({ existingRecord, record }))
+			if (hasValidByteRanges(existingRecord)) return undefined
+			const { start, end } = await getByteRange(record.txid, record.parent, record.parents)
+			if (start === -1n) return undefined
+			return { ...existingRecord, byte_start: start.toString(), byte_end: end.toString(), last_update_date: new Date() }
+		}
+		if (existingRecord.flagged === false && record.flagged !== true) return undefined
+
 		/** check what updates are needed, options:
 		 * none
 		 * byte-range (expensive)
 		 * other fields
 		 */
-		const validByteRange = hasValidByteRanges(existingRecord)
+		const needsByteRange = record.flagged === true && !hasValidByteRanges(existingRecord)
 		const fieldsMatch = otherFieldsMatch(existingRecord, record)
 
 
 		/** short-circuit for no changes */
-		if (validByteRange && fieldsMatch) {
+		if (!needsByteRange && fieldsMatch) {
 			return undefined; //not updated
 		}
 
 		/** calc byte-range if needed */
-		if (!validByteRange && record.height) {
+		if (needsByteRange) {
 			const { txid, parent, parents } = record
 			const { start, end } = await getByteRange(txid, parent, parents)
 			record.byte_start = start.toString()
