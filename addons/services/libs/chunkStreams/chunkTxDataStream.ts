@@ -56,6 +56,7 @@ export const chunkTxDataStream = async (
 				while (true) {
 					const { done, value } = await reader.read()
 					if (done) {
+						if (!headerParsed) throw new Error(`ANS-104 header: stream ended after ${headerBuffer.length} header bytes, header incomplete`)
 						console.debug(`${txid} data-item stream reader done, closing controller`)
 						streamCompleted = true
 						try {
@@ -89,7 +90,7 @@ export const chunkTxDataStream = async (
 						combined.set(data, headerBuffer.length)
 						headerBuffer = combined
 
-						const headerSize = parseDataItemHeader(headerBuffer, txid)
+						const headerSize = dataItemDataOffset(headerBuffer, dataEnd - dataStart, txid)
 						if (headerSize !== null) {
 							headerParsed = true
 							console.debug(`${txid} data-item header parsed, headerSize:${headerSize}`)
@@ -136,25 +137,19 @@ export const chunkTxDataStream = async (
 	return { stream, byteRange: offsets }
 }
 
-const parseDataItemHeader = (buffer: Uint8Array, txid: string): number | null => {
-	try {
-		return dataItemDataOffset(buffer, txid)
-	} catch {
-		return null // Not enough bytes yet
-	}
-}
-
-const dataItemDataOffset = (dataItem: Uint8Array, txid: string) => {
+/** header size, or null if more bytes are needed. throws if the header can't be parsed */
+const dataItemDataOffset = (dataItem: Uint8Array, itemSize: number, txid: string): number | null => {
 	let offset = 0
 
 	// Signature type (2 bytes)
+	if (dataItem.length < offset + 2) return null
 	const sigType = byteArrayToLong(dataItem.subarray(offset, offset + 2))
 	offset += 2
 
 	// Get signature configuration
 	const sigConfig = SIG_CONFIG[sigType as SignatureConfig]
 	if (!sigConfig) {
-		throw new Error(`Unknown signature type: ${sigType}`)
+		throw new Error(`ANS-104 header: unknown signature type ${sigType}`)
 	}
 
 
@@ -165,14 +160,16 @@ const dataItemDataOffset = (dataItem: Uint8Array, txid: string) => {
 	offset += sigConfig.pubLength
 
 	// Target presence byte + target
+	if (dataItem.length < offset + 1) return null
 	const targetPresenceByte = dataItem[offset]
-	if (![0, 1].includes(targetPresenceByte)) throw new Error(`invalid target presence byte: ${targetPresenceByte}`)
+	if (![0, 1].includes(targetPresenceByte)) throw new Error(`ANS-104 header: invalid target presence byte ${targetPresenceByte} at offset ${offset}, sigType ${sigType}`)
 	offset += 1
 	if (targetPresenceByte === 1) offset += 32
 
-	// Anchor presence byte + anchor  
+	// Anchor presence byte + anchor
+	if (dataItem.length < offset + 1) return null
 	const anchorPresenceByte = dataItem[offset]
-	if (![0, 1].includes(anchorPresenceByte)) throw new Error(`invalid anchor presence byte: ${anchorPresenceByte}`)
+	if (![0, 1].includes(anchorPresenceByte)) throw new Error(`ANS-104 header: invalid anchor presence byte ${anchorPresenceByte} at offset ${offset}, sigType ${sigType}`)
 	offset += 1
 	if (anchorPresenceByte === 1) offset += 32
 
@@ -181,16 +178,16 @@ const dataItemDataOffset = (dataItem: Uint8Array, txid: string) => {
 	offset += 8
 
 	// Tags bytes length (8 bytes)
+	if (dataItem.length < offset + 8) return null
 	const tagsLength = byteArrayToLong(dataItem.subarray(offset, offset + 8))
 	offset += 8
 
 	// Skip tags data
 	offset += tagsLength
+	if (offset > itemSize) throw new Error(`ANS-104 header: tags length ${tagsLength} gives a ${offset} byte header, item is ${itemSize} bytes, sigType ${sigType}`)
 
 	// Verify we have all the bytes we need
-	if (dataItem.length < offset) {
-		throw new Error(`Not enough bytes: need ${offset}, have ${dataItem.length}`)
-	}
+	if (dataItem.length < offset) return null
 
 	console.info(`${txid} sigType=${sigType} (${sigConfig.sigName}), sigLength=${sigConfig.sigLength}, pubLength=${sigConfig.pubLength}`)
 
