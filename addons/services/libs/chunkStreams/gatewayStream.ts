@@ -41,7 +41,8 @@ const httpsStream = async (url: string, httpsGet: typeof https.get, abortSignal?
 		httpsGet(url, { agent, signal: abortSignal, headers: { 'User-Agent': 'shepherd/1.0' } }, (res) => {
 			//handle redirects
 			if (res.statusCode && [301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
-				return resolve(httpsStream(res.headers.location, httpsGet, abortSignal))
+				res.resume() //discard the body
+				return resolve(httpsStream(new URL(res.headers.location, url).href, httpsGet, abortSignal)) //location can be relative, e.g. `//<sandbox>.arweave.net/<txid>`
 			}
 
 			//429s pause every request to the host, then retry indefinitely

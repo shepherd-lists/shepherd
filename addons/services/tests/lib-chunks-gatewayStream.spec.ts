@@ -100,6 +100,26 @@ describe('gatewayStream', () => {
 	})
 
 
+	it('should follow a protocol-relative redirect', async () => {
+		const mockTxid = 'dummy-txid'.padEnd(43, 'x')
+		const requested: string[] = []
+		let resumed = false
+		const dataHttpsGet = createMockHttpsGet({ dataChunks: [Buffer.alloc(min_data_size + 1)] })
+		const mockHttpsGet = (url: string, options: any, callback: any) => {
+			requested.push(url)
+			if (requested.length > 1) return dataHttpsGet(url, options, callback)
+			callback({ statusCode: 302, headers: { location: `//sandbox.arweave.net/${mockTxid}` }, resume: () => { resumed = true } })
+			return { on: () => { } }
+		}
+
+		const stream = await gatewayStream(mockTxid, (new AbortController()).signal, mockHttpsGet as any)
+		let totalBytes = 0
+		for await (const chunk of stream) totalBytes += chunk.length
+		assert.equal(totalBytes, min_data_size + 1)
+		assert.equal(requested[1], `${new URL(process.env.HOST_URL!).protocol}//sandbox.arweave.net/${mockTxid}`)
+		assert(resumed, 'redirect response body should be drained')
+	})
+
 	it('should timeout when no data is received within 30 seconds', async () => {
 		const mockTxid = 'dummy-txid'.padEnd(43, 'x')
 		const mockHttpsGet = createMockHttpsGet({
