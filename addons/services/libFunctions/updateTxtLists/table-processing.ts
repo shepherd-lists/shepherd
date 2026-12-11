@@ -45,19 +45,23 @@ export const processAddonTable = async (config: {
 			s3AddonRanges.write(`${row.byte_start},${row.byte_end}\n`)
 		}
 
+	} catch (e) {
+		/** abort the uploads so the previous complete lists stay published */
+		s3AddonTxids.destroy(e as Error)
+		s3AddonRanges.destroy(e as Error)
+		await Promise.allSettled([s3AddonTxids.promise, s3AddonRanges.promise])
+		throw e
 	} finally {
 		/** release db cnn */
 		cnn.release()
-
-		/** end s3 streams and await */
-		const s3s = [s3AddonTxids, s3AddonRanges]
-		await Promise.all(s3s.map(async s => {
-			s.end()
-			await s.promise
-		}))
-
-		/** return count */
-		console.info(`${tablename}  stream done. ${c} items in ${(Date.now() - t).toLocaleString()}ms`)
-		return c;
 	}
+
+	/** end s3 streams and await */
+	s3AddonTxids.end()
+	s3AddonRanges.end()
+	await Promise.all([s3AddonTxids.promise, s3AddonRanges.promise])
+
+	/** return count */
+	console.info(`${tablename}  stream done. ${c} items in ${(Date.now() - t).toLocaleString()}ms`)
+	return c;
 }

@@ -2,7 +2,7 @@ import os from 'node:os'
 
 
 const SLACK_POSITIVE = process.env.SLACK_POSITIVE as string
-console.info('SLACK_POSITIVE', SLACK_POSITIVE)
+console.info('SLACK_POSITIVE', SLACK_POSITIVE ? 'set' : 'not set')
 
 let _last = { text: 'dummy', time: 0 }
 const timeout = 60 * 60 * 1000 //1 hour

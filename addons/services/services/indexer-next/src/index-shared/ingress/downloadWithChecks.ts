@@ -358,7 +358,7 @@ export const processRecord = async (
 
 		//handle specific error types we expect
 		if (e instanceof Error) {
-			if (e.message.includes('404') || e.message.includes('not found')) {
+			if (/failed: 404\b/.test(e.message)) { //http status only. txids/offsets can contain "404"
 				return {
 					queued: false,
 					record: {

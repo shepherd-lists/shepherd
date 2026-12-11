@@ -99,48 +99,68 @@ describe('addonHandler', () => {
 		assert.equal(firstRecord.byte_end, '-1')
 		assert.equal(firstRecord.flagged, true)
 
-		/** test for existing record, let's use same record above, but with valid byte-range */
+		/** existing flagged record, byte-range still not found: no update */
 		const counts2 = await addonHandler({
+			addonPrefix,
+			records: [mockRecord as TxRecord]
+		}, async (txid, parent, parents) => ({ start: -1n, end: -1n, dataStart: -1n, dataSize: -1n })
+		)
+		assert.equal(counts2.inserted.length, 0)
+
+		/** existing flagged record, byte-range found: only the byte-range is updated */
+		const counts3 = await addonHandler({
 			addonPrefix,
 			records: [{ ...mockRecord, data_reason: 'negligible-data' } as TxRecord]
 		}, async (txid, parent, parents) => ({ start: 1n, end: 2n, dataStart: -1n, dataSize: -1n })
 		)
-		assert.equal(counts2.inserted.length, 1)
-		assert.equal(counts2.flagged.length, 1)
+		assert.equal(counts3.inserted.length, 1)
+		assert.equal(counts3.flagged.length, 1)
 		const updatedRecord = await knex<TxRecord>(`${addonPrefix}_txs`).where('txid', mockRecord.txid).first()
 
 		assert(updatedRecord)
 		assert.equal(updatedRecord.byte_start, '1')
 		assert.equal(updatedRecord.byte_end, '2')
-		assert.equal(updatedRecord.data_reason, 'negligible-data')
+		assert.equal(updatedRecord.data_reason, null)
 
 	})
 
-	it('should never overwrite "flagged:true", and return invalid records for invalid flagged transition', async () => {
+	it('should never update a "flagged:true" record', async () => {
 		/** intial record */
 		await addonHandler({
 			addonPrefix,
 			records: [mockRecord as TxRecord]
 		})
-		const mockRecordWithoutFlagged = { ...mockRecord } as TxRecord
-		//@ts-ignore
-		delete mockRecordWithoutFlagged.flagged
+		const { flagged, ...withoutFlagged } = mockRecord
 
-		/** invalid true => undefined */
-		const result1 = await addonHandler({
-			addonPrefix,
-			records: [mockRecordWithoutFlagged]
-		})
-		assert.equal(result1.invalid.length, 1)
-		assert.ok(result1.invalid[0].msg.includes('Cannot update a flagged record to unflagged'))
+		for (const record of [withoutFlagged, { ...mockRecord, flagged: false }, { ...mockRecord, flagged: null }]) {
+			const result = await addonHandler({ addonPrefix, records: [record as TxRecord] })
+			assert.equal(result.inserted.length, 0)
+			assert.equal(result.invalid.length, 0)
+		}
+		const row = await knex<TxRecord>(`${addonPrefix}_txs`).where('txid', mockRecord.txid).first()
+		assert.equal(row?.flagged, true)
+	})
 
-		/** invalid true => false */
-		const result2 = await addonHandler({
-			addonPrefix,
-			records: [{ ...mockRecord, flagged: false } as TxRecord]
-		})
-		assert.equal(result2.invalid.length, 1)
-		assert.ok(result2.invalid[0].msg.includes('Cannot update a flagged record to unflagged'))
+	it('should only let "flagged:true" overwrite a "flagged:false" record', async () => {
+		const unflagged = { ...mockRecord, txid: 'test-txid-unflagged'.padEnd(43, '-'), flagged: false, byte_start: undefined, byte_end: undefined } as TxRecord
+		const getByteRange = async () => ({ start: 1n, end: 2n, dataStart: -1n, dataSize: -1n })
+		await addonHandler({ addonPrefix, records: [unflagged] }, getByteRange)
+		const { flagged, ...withoutFlagged } = unflagged
+
+		for (const record of [withoutFlagged, { ...unflagged, flagged: null }, { ...unflagged, data_reason: 'negligible-data' }]) {
+			const result = await addonHandler({ addonPrefix, records: [record as TxRecord] }, getByteRange)
+			assert.equal(result.inserted.length, 0)
+		}
+		const row = await knex<TxRecord>(`${addonPrefix}_txs`).where('txid', unflagged.txid).first()
+		assert.equal(row?.flagged, false)
+		assert.equal(row?.data_reason, null)
+		assert.equal(row?.byte_start, null)
+
+		const result = await addonHandler({ addonPrefix, records: [{ ...unflagged, flagged: true }] }, getByteRange)
+		assert.deepEqual(result.flagged, [unflagged.txid])
+		const flaggedRow = await knex<TxRecord>(`${addonPrefix}_txs`).where('txid', unflagged.txid).first()
+		assert.equal(flaggedRow?.byte_start, '1')
+		assert.equal(flaggedRow?.byte_end, '2')
 	})
 
 })
