@@ -35,8 +35,7 @@ const checkEndpoint = async () => {
 		} catch (err: unknown) {
 			const e = err as Error
 			if (--retries === 0) {
-				await slackLog(`error fetching http_api_nodes_url=${http_api_nodes_url}`, `cause:= ${e.name}:${e.message}`)
-				throw new Error(`error fetching http_api_nodes_url=${http_api_nodes_url}`, { cause: e })
+				return slackLog(`error fetching http_api_nodes_url=${http_api_nodes_url}`, `cause:= ${e.name}:${e.message}. keeping current nodes`)
 			}
 			const timeout = 10_000
 			console.error(`error fetching http_api_nodes_url=${http_api_nodes_url}. retrying in ${timeout}ms`, e)
