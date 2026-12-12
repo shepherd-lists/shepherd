@@ -11,7 +11,8 @@ export type Http_Api_Node = {
 }
 /* populate with env var if exists */
 let _nodes = (JSON.parse(process.env.http_api_nodes || '[]') as Array<Http_Api_Node>).map(n => ({ ...n, url: `http://${n.name}:1984` }))
-let _rangeItems = JSON.parse(process.env.RANGELIST_ALLOWED || '[]') as Array<Http_Api_Node>
+const configRangeItems = JSON.parse(process.env.RANGELIST_ALLOWED || '[]') as Array<Http_Api_Node>
+let _rangeItems = configRangeItems
 let _rangeItemIps = _rangeItems.map(r => r.server)
 
 /** cron function */
@@ -26,7 +27,7 @@ const checkEndpoint = async () => {
 			const nodes: Http_Api_Node[] = await fetch(http_api_nodes_url).then(res => res.json().then(j => j))
 
 			_nodes = nodes.map(n => ({ ...n, url: `http://${n.name}:1984` }))
-			const rangeItems = [..._nodes, ..._rangeItems.filter(ri => !_nodes.some(n => n.name === ri.name))]
+			const rangeItems = [..._nodes, ...configRangeItems.filter(ri => !_nodes.some(n => n.name === ri.name))]
 			_rangeItems = rangeItems
 			_rangeItemIps = rangeItems.map(r => r.server)
 			console.info('httpApiNodes', JSON.stringify(_nodes))
