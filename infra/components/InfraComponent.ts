@@ -85,8 +85,8 @@ export class InfraComponent extends pulumi.ComponentResource {
       volumes: [{ hostPath: `${resolveDockerHostHome(config.dockerHost)}/backups/shepherd`, containerPath: '/backups' }],
       command: ['sh', '-c', [
         `apk add --no-cache postgresql-client${b2 ? ' rclone' : ''}`,
-        // append backup crontab: daily at midnight UTC, weekly on Sundays
-        `echo '0 0 * * * pg_dump -Fc > /backups/daily-$(date +\\%Y\\%m\\%d).dump && find /backups -name "daily-*.dump" -mtime +7 -delete' >> /etc/crontabs/root`,
+        // backup crontab: daily at midnight UTC, weekly on Sundays. first line overwrites, as restarts re-run this
+        `echo '0 0 * * * pg_dump -Fc > /backups/daily-$(date +\\%Y\\%m\\%d).dump && find /backups -name "daily-*.dump" -mtime +7 -delete' > /etc/crontabs/root`,
         `echo '0 0 * * 0 pg_dump -Fc > /backups/weekly-$(date +\\%Y\\%m\\%d).dump && find /backups -name "weekly-*.dump" -mtime +90 -delete' >> /etc/crontabs/root`,
         ...(b2 ? [b2SyncCron] : []),
         'crond -f -l 2',

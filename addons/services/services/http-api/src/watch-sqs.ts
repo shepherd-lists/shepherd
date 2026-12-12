@@ -61,6 +61,7 @@ const processMessage = async (message: Message) => {
 			finalTxrecord = { ...s3Txrecord, ...body.extra.filterResult } as TxRecord //there's potential for a type mismatch here, nothing serious
 		} catch (err) {
 			const e = err as Error
+			if (e.name !== 'NotFound') throw e
 			console.warn(prefix, txid, 'Error retrieving metadata for txid. Object probably deleted long ago. Deleting message...', e.name, ':', e.message)
 			return
 		}

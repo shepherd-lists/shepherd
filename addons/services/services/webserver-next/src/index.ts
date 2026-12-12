@@ -72,8 +72,14 @@ app.get('/addresses.txt', ipAllowMiddleware('txids'), async (req, res) => {
 })
 
 app.head('/blacklist.txt', ipAllowMiddleware('txids'), async (req, res) => {
-	res.setHeader('eTag', await getETag(req.path as GetListPath))
-	res.sendStatus(200)
+	try {
+		res.setHeader('eTag', await getETag(req.path as GetListPath))
+		res.sendStatus(200)
+	} catch (err: unknown) {
+		const e = err as Error
+		slackLog(prefix, 'HEAD', req.path, `❌ ERROR retrieving! ${e.name}:${e.message}.`)
+		res.sendStatus(500)
+	}
 })
 
 app.get('/blacklist.txt', ipAllowMiddleware('txids'), async (req, res) => {
@@ -90,8 +96,14 @@ app.get('/blacklist.txt', ipAllowMiddleware('txids'), async (req, res) => {
 })
 
 app.head('/rangelist.txt', ipAllowMiddleware('ranges'), async (req, res) => {
-	res.setHeader('eTag', await getETag(req.path as GetListPath))
-	res.sendStatus(200)
+	try {
+		res.setHeader('eTag', await getETag(req.path as GetListPath))
+		res.sendStatus(200)
+	} catch (err: unknown) {
+		const e = err as Error
+		slackLog(prefix, 'HEAD', req.path, `❌ ERROR retrieving! ${e.name}:${e.message}.`)
+		res.sendStatus(500)
+	}
 })
 
 app.get('/rangelist.txt', ipAllowMiddleware('ranges'), async (req, res) => {
@@ -110,8 +122,14 @@ app.get('/rangelist.txt', ipAllowMiddleware('ranges'), async (req, res) => {
 
 /* reported txids */
 app.head('/reported/txids.txt', ipAllowMiddleware('txids'), async (req, res) => {
-	res.setHeader('eTag', await getETag(req.path as GetListPath))
-	res.sendStatus(200)
+	try {
+		res.setHeader('eTag', await getETag(req.path as GetListPath))
+		res.sendStatus(200)
+	} catch (err: unknown) {
+		const e = err as Error
+		slackLog(prefix, 'HEAD', req.path, `❌ ERROR retrieving! ${e.name}:${e.message}.`)
+		res.sendStatus(500)
+	}
 })
 app.get('/reported/txids.txt', ipAllowMiddleware('txids'), async (req, res) => {
 	res.setHeader('Content-Type', 'text/plain')
@@ -128,8 +146,14 @@ app.get('/reported/txids.txt', ipAllowMiddleware('txids'), async (req, res) => {
 
 /** used by shep-v */
 app.head(/^\/range(flagged|owners).txt$/, ipAllowMiddleware('ranges'), async (req, res) => {
-	res.setHeader('eTag', await getETag(req.path as GetListPath))
-	res.sendStatus(200)
+	try {
+		res.setHeader('eTag', await getETag(req.path as GetListPath))
+		res.sendStatus(200)
+	} catch (err: unknown) {
+		const e = err as Error
+		slackLog(prefix, 'HEAD', req.path, `❌ ERROR retrieving! ${e.name}:${e.message}.`)
+		res.sendStatus(500)
+	}
 })
 app.get(/^\/range(flagged|owners).txt$/, ipAllowMiddleware('ranges'), async (req, res) => {
 	const path = req.path as GetListPath
@@ -151,8 +175,14 @@ addonTxsTableNames().then((tablenames) => {
 
 		const routeTxids: GetListPath = `/${routepath}/txids.txt`
 		app.head(routeTxids, ipAllowMiddleware('txids'), async (req, res) => {
-			res.setHeader('eTag', await getETag(routeTxids))
-			res.sendStatus(200)
+			try {
+				res.setHeader('eTag', await getETag(routeTxids))
+				res.sendStatus(200)
+			} catch (err: unknown) {
+				const e = err as Error
+				slackLog(prefix, 'HEAD', req.path, `❌ ERROR retrieving! ${e.name}:${e.message}.`)
+				res.sendStatus(500)
+			}
 		})
 		app.get(routeTxids, ipAllowMiddleware('txids'), async (req, res) => {
 			try {
@@ -169,8 +199,14 @@ addonTxsTableNames().then((tablenames) => {
 
 		const routeRanges: GetListPath = `/${routepath}/ranges.txt`
 		app.head(routeRanges, ipAllowMiddleware('ranges'), async (req, res) => {
-			res.setHeader('eTag', await getETag(routeRanges))
-			res.sendStatus(200)
+			try {
+				res.setHeader('eTag', await getETag(routeRanges))
+				res.sendStatus(200)
+			} catch (err: unknown) {
+				const e = err as Error
+				slackLog(prefix, 'HEAD', req.path, `❌ ERROR retrieving! ${e.name}:${e.message}.`)
+				res.sendStatus(500)
+			}
 		})
 		app.get(routeRanges, ipAllowMiddleware('ranges'), async (req, res) => {
 			try {
