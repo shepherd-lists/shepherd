@@ -8,6 +8,7 @@ import { tipLoop } from './index-by-height'
 import { ownerChecks } from './owner-blocking'
 import { feedServer } from './feed/server'
 import { pendingLoop } from './feed/pending'
+import { tipLagLoop } from './feed/tip'
 
 
 /** catch all unhandled server errors */
@@ -67,6 +68,7 @@ while (true) {
 		// tipLoop({})
 		feedServer()
 		pendingLoop()
+		tipLagLoop()
 
 		break;
 	} catch (err: unknown) {
