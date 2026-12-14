@@ -39,7 +39,7 @@ export const tipLagLoop = async () => {
 		console.warn(prefix, behind)
 		if (Date.now() - alertedAt > ALERT_MS) {
 			alertedAt = Date.now()
-			slackLog(prefix, `HyperBEAM tip is ${DEPTH}+ blocks behind, live ingest stalled.`, behind)
+			slackLog(prefix, `💀❌ HyperBEAM tip is ${DEPTH}+ blocks behind, live ingest stalled.`, behind, ' 💀❌')
 		}
 	}
 }
