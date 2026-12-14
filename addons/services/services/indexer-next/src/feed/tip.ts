@@ -2,9 +2,9 @@ import { slackLog } from '../../../../libs/utils/slackLog'
 
 
 const prefix = 'feed-tip'
-const DEPTH = 30 //blocks below the chain tip that copycat must have indexed by now; its tip cron only retries 20 deep
+const DEPTH = 21 //first depth past copycat's tip cron range (to=-20), unindexed here is lost from the feed
 const WINDOW = 5 //consecutive blocks, so empty blocks can't trip it
-const CHECK_MS = 5 * 60_000
+const CHECK_MS = 60_000
 const ALERT_MS = 60 * 60_000
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -25,7 +25,7 @@ export const tipLagLoop = async () => {
 			continue
 		}
 
-		const from = height - DEPTH, to = from - WINDOW + 1
+		const to = height - DEPTH, from = to + WINDOW - 1
 		let behind = ''
 		try {
 			const res = await fetch(`${hbUrl}/~copycat@1.0/arweave&mode=list&from=${from}&to=${to}`, { signal: AbortSignal.timeout(120_000) })
