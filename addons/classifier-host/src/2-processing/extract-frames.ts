@@ -100,7 +100,7 @@ export const extractKeyframes = async (
   'nokey',
   '-i',
   videoPath,
-  '-vsync',
+  '-fps_mode',
   'vfr',
   '-frame_pts',
   '1',

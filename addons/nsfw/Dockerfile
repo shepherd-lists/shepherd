@@ -1,15 +1,16 @@
-# trixie (Debian 13) for ffmpeg 7.x - bookworm ships 5.1, which predates still-image
-# HEIC demuxing and reliable AVIF parsing, and bookworm-backports has no ffmpeg at all.
-# ffmpeg is the only image decoder in this image now, so its version sets format coverage.
+# static ffmpeg 9.x: debian trixie's 7.1 decodes only one tile/aux image of HEIC/AVIF and rejects
+# h264 with reserved colour values. ffmpeg is the only image decoder in this image, so its version sets format coverage.
+FROM mwader/static-ffmpeg:9.1-1 AS ffmpeg
 FROM node:26.14.0-trixie-slim AS base
 # turn off the nuisance nodejs update message
 ARG NO_UPDATE_NOTIFIER=true
 ENV NO_UPDATE_NOTIFIER=true
 RUN npm config set update-notifier false
 
-# install dependencies for node-gyp and ffmpeg
+COPY --from=ffmpeg /ffmpeg /ffprobe /usr/local/bin/
+
+# install dependencies for node-gyp
 RUN apt-get update && apt-get install -y \
-	ffmpeg \
 	python3 \
 	make \
 	g++ \
