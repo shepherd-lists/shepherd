@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 
 const NON_RETRYABLE_FFMPEG_ERRORS = [
   'does not contain any stream', // ffmpeg dropped the "Output file #0" prefix after v5.x; match the stable tail
+  'is not a decoding option', // amd64 ffmpeg 7.1: -skip_frame on an audio-only input
   'Invalid data found when processing input',
   'No such file or directory',
   'Conversion failed!',

@@ -20,7 +20,7 @@ export const mapVideoErrorResult = (error: unknown): FilterErrorResult => {
   const text = ffmpegErrorText(error)
   const err_message = (error as Error).message ?? 'some video processing error'
 
-  if (text.includes('does not contain any stream')) {
+  if (text.includes('does not contain any stream') || text.includes('is not a decoding option')) {
     return { flagged: undefined, data_reason: 'corrupt' }
   }
 
