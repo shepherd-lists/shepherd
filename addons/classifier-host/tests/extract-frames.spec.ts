@@ -12,6 +12,7 @@ describe('isRetryableFfmpegError', () => {
       'Output file does not contain any stream',     // ffmpeg 8.x phrasing
       'Output file #0 does not contain any stream',  // ffmpeg 5.x phrasing
       '[in#0/mp3 @ 0x1] Codec AVOption skip_frame (Allow frame skipping) is not a decoding option.', // audio-only, amd64
+      'Error opening input files: End of file',       // truncated input
       'Invalid data found when processing input',
       'No such file or directory',
       'Conversion failed!',

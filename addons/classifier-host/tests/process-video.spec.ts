@@ -12,7 +12,7 @@ const { TMP_DIR } = await import('../src/constants')
 
 describe('mapVideoErrorResult', () => {
   test('no-stream maps to corrupt (with or without the "#0")', () => {
-    for (const msg of ['Output file does not contain any stream', 'Output file #0 does not contain any stream', '[in#0/mp3 @ 0x1] Codec AVOption skip_frame (Allow frame skipping) is not a decoding option.']) {
+    for (const msg of ['Output file does not contain any stream', 'Output file #0 does not contain any stream', '[in#0/mp3 @ 0x1] Codec AVOption skip_frame (Allow frame skipping) is not a decoding option.', 'Error opening input files: End of file']) {
       assert.equal(mapVideoErrorResult(new Error(msg)).data_reason, 'corrupt', msg)
     }
   })
