@@ -101,12 +101,31 @@ export const extractKeyframes = async (
   'nokey',
   '-i',
   videoPath,
+  '-vf',
+  'select=key', // vp9 decoder ignores -skip_frame
   '-fps_mode',
   'vfr',
   '-frame_pts',
   '1',
   path.join(outputDir, 'frame-%06d.png'),
-], outputDir)
+], outputDir).catch(error => {
+  if (error.message !== NO_FRAMES_EXTRACTED) throw error
+  // e.g. edit-list trimmed mov whose only keyframe is in the discarded pre-roll: decode every frame
+  return runFfmpegFrameExtraction([
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-i',
+    videoPath,
+    '-vf',
+    `select='key+isnan(prev_selected_t)+gte(t-prev_selected_t,6)'`, // keyframes + first frame + every 6s
+    '-fps_mode',
+    'vfr',
+    '-frame_pts',
+    '1',
+    path.join(outputDir, 'frame-%06d.png'),
+  ], outputDir)
+})
 
 /**
  * Extract *every* frame of a GIF as PNGs. Unlike video keyframe extraction there is no
