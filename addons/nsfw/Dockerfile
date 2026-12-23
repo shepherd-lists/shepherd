@@ -1,7 +1,7 @@
 # static ffmpeg 9.x: debian trixie's 7.1 decodes only one tile/aux image of HEIC/AVIF and rejects
 # h264 with reserved colour values. ffmpeg is the only image decoder in this image, so its version sets format coverage.
 FROM mwader/static-ffmpeg:9.1-1 AS ffmpeg
-FROM node:26.15.0-trixie-slim AS base
+FROM node:26.15.1-trixie-slim AS base
 # turn off the nuisance nodejs update message
 ARG NO_UPDATE_NOTIFIER=true
 ENV NO_UPDATE_NOTIFIER=true
