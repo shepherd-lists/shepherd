@@ -187,10 +187,12 @@ const fetchPage = async (cursor: string): Promise<{
 		const candidates: GQLEdgeInterface[] = []
 
 		for (const edge of page) {
-			if (edge.node.data.size <= min_data_size) {
+			const size = parseInt(String(edge.node.data.size)) //NaN when null, undefined or ''
+			if (size <= min_data_size) {
 				negligibleData++
 				continue
 			}
+			if (Number.isNaN(size)) edge.node.data.size = null as unknown as number //buildRecords stores null as -1, unknown
 			// placeholder so metaToRecord does not throw; libmagic decides the real MIME
 			if (!edge.node.data.type && !edge.node.tags.some(t => t.name.toLowerCase() === 'content-type')) {
 				placeholderMime++
